@@ -1,0 +1,551 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPT 在线编辑器 - PptxGenJS</title>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg: #1a1d23; --surface: #22262e; --border: #31363f;
+  --text: #e8eaed; --muted: #8b929a; --accent: #4a9eff;
+  --accent2: #6c5ce7; --danger: #e74c3c; --success: #2ecc71;
+}
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+/* Top Bar */
+.topbar { display: flex; align-items: center; height: 48px; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 16px; gap: 12px; }
+.topbar .logo { font-weight: 700; font-size: 15px; color: var(--accent); letter-spacing: 0.5px; }
+.topbar .sep { width: 1px; height: 24px; background: var(--border); }
+.topbar button { background: transparent; border: 1px solid var(--border); color: var(--text); padding: 5px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.2s; }
+.topbar button:hover { background: var(--border); }
+.topbar button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.topbar button.primary:hover { background: #3a8ae8; }
+.topbar .spacer { flex: 1; }
+
+/* Main Layout */
+.main { display: flex; flex: 1; overflow: hidden; }
+
+/* Left Panel - Slide List */
+.slide-list { width: 200px; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; }
+.slide-list h3 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; letter-spacing: 1px; }
+.slide-thumb { width: 100%; aspect-ratio: 16/9; background: #fff; border-radius: 6px; margin-bottom: 8px; cursor: pointer; border: 2px solid transparent; overflow: hidden; position: relative; transition: border-color 0.2s; }
+.slide-thumb.active { border-color: var(--accent); }
+.slide-thumb:hover { border-color: var(--accent); opacity: 0.9; }
+.slide-thumb .num { position: absolute; top: 4px; left: 6px; font-size: 10px; color: #666; background: rgba(255,255,255,0.85); padding: 1px 5px; border-radius: 3px; }
+.slide-thumb .preview { width: 100%; height: 100%; transform-origin: top left; pointer-events: none; }
+.btn-add-slide { width: 100%; padding: 8px; background: transparent; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); cursor: pointer; font-size: 13px; margin-top: 4px; transition: all 0.2s; }
+.btn-add-slide:hover { border-color: var(--accent); color: var(--accent); }
+
+/* Canvas */
+.canvas-area { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; background: var(--bg); }
+.slide-canvas { width: 960px; height: 540px; background: #fff; border-radius: 8px; box-shadow: 0 8px 32px rgba(0,0,0,0.4); position: relative; overflow: hidden; flex-shrink: 0; }
+
+/* Right Panel - Properties */
+.props { width: 300px; background: var(--surface); border-left: 1px solid var(--border); overflow-y: auto; padding: 16px; }
+.props h3 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; letter-spacing: 1px; }
+.prop-group { margin-bottom: 16px; }
+.prop-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.prop-group input, .prop-group select, .prop-group textarea { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+.prop-group textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+.prop-group input[type="color"] { height: 36px; padding: 3px; cursor: pointer; }
+.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.theme-card { padding: 10px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; }
+.theme-card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.theme-card:hover { opacity: 0.85; }
+.theme-card .name { font-size: 11px; font-weight: 600; margin-top: 4px; }
+.theme-card .colors { display: flex; gap: 3px; margin-top: 4px; }
+.theme-card .c { width: 14px; height: 14px; border-radius: 3px; }
+
+/* Slide Editable Overlay */
+.slide-canvas .editable { cursor: text; outline: none; position: absolute; padding: 4px 8px; border: 2px solid transparent; border-radius: 4px; transition: border-color 0.15s; min-width: 40px; }
+.slide-canvas .editable:hover { border-color: rgba(74,158,255,0.3); }
+.slide-canvas .editable:focus { border-color: var(--accent); background: rgba(74,158,255,0.05); }
+
+/* Status bar */
+.statusbar { height: 28px; background: var(--surface); border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; font-size: 11px; color: var(--muted); gap: 16px; }
+
+/* Toast */
+.toast { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; padding: 10px 24px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity 0.3s; z-index: 999; pointer-events: none; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="logo">PPT Editor</span>
+  <span class="sep"></span>
+  <button onclick="addSlide()">+ 添加页面</button>
+  <button onclick="duplicateSlide()">复制页面</button>
+  <button onclick="deleteSlide()">删除页面</button>
+  <span class="sep"></span>
+  <button onclick="applyThemeToAll()">应用主题到全部</button>
+  <span class="spacer"></span>
+  <button onclick="previewFullscreen()">全屏预览</button>
+  <button class="primary" onclick="exportPPTX()">导出 PPTX</button>
+</div>
+
+<div class="main">
+  <div class="slide-list" id="slideList"></div>
+  <div class="canvas-area">
+    <div class="slide-canvas" id="slideCanvas"></div>
+  </div>
+  <div class="props" id="propsPanel">
+    <h3>主题风格</h3>
+    <div class="theme-grid" id="themeGrid"></div>
+    <h3 style="margin-top:16px">页面布局</h3>
+    <div class="prop-group">
+      <label>布局模板</label>
+      <select id="layoutSelect" onchange="changeLayout(this.value)">
+        <option value="title">封面页</option>
+        <option value="section">章节标题</option>
+        <option value="content">标题+内容</option>
+        <option value="twoCol">双栏内容</option>
+        <option value="bullets">要点列表</option>
+        <option value="imageContent">左图右文</option>
+        <option value="closing">结束页</option>
+      </select>
+    </div>
+    <h3 style="margin-top:16px">编辑内容</h3>
+    <div id="editPanel"></div>
+    <h3 style="margin-top:16px">自定义颜色</h3>
+    <div class="prop-group">
+      <label>主色</label>
+      <input type="color" id="colorPrimary" onchange="updateCustomColor('primary', this.value)" />
+    </div>
+    <div class="prop-group">
+      <label>辅助色</label>
+      <input type="color" id="colorAccent" onchange="updateCustomColor('accent', this.value)" />
+    </div>
+    <div class="prop-group">
+      <label>背景色</label>
+      <input type="color" id="colorBg" onchange="updateCustomColor('bg', this.value)" />
+    </div>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span id="statusSlide">页面 1 / 1</span>
+  <span id="statusTheme">主题: 深蓝商务</span>
+  <span style="flex:1"></span>
+  <span>PptxGenJS 在线编辑器</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ==================== THEMES ====================
+const THEMES = [
+  { name: '深蓝商务', primary: '#12253e', accent: '#1e5b94', bg: '#ffffff', text: '#1a2332', headingColor: '#12253e', bodyColor: '#444' },
+  { name: '金色典藏', primary: '#1a1410', accent: '#c49a3c', bg: '#fffdf8', text: '#2a2218', headingColor: '#1a1410', bodyColor: '#555' },
+  { name: '翡翠绿韵', primary: '#0d3b2e', accent: '#27ae60', bg: '#f6fbf8', text: '#1a2a22', headingColor: '#0d3b2e', bodyColor: '#444' },
+  { name: '暗夜紫金', primary: '#1a1225', accent: '#6c5ce7', bg: '#f8f6ff', text: '#1a1832', headingColor: '#1a1225', bodyColor: '#555' },
+  { name: '中国红韵', primary: '#8b1a1a', accent: '#c0392b', bg: '#fff8f6', text: '#2a1a1a', headingColor: '#8b1a1a', bodyColor: '#555' },
+  { name: '极简黑白', primary: '#1a1a1a', accent: '#555555', bg: '#ffffff', text: '#1a1a1a', headingColor: '#1a1a1a', bodyColor: '#444' },
+  { name: '科技蓝', primary: '#0a1929', accent: '#00b4d8', bg: '#f0f7ff', text: '#0a1929', headingColor: '#0a1929', bodyColor: '#333' },
+  { name: '暖橙活力', primary: '#3d2200', accent: '#e67e22', bg: '#fffbf5', text: '#2a1a00', headingColor: '#3d2200', bodyColor: '#555' },
+];
+
+let currentTheme = 0;
+let currentSlide = 0;
+let slides = [];
+
+// ==================== DEFAULT SLIDES ====================
+function defaultSlide(layout) {
+  const t = THEMES[currentTheme];
+  const layouts = {
+    title: { layout: 'title', title: '演示标题', subtitle: '副标题说明文字', footer: '演讲者姓名 | 日期' },
+    section: { layout: 'section', title: '章节标题', subtitle: '章节描述或要点概述' },
+    content: { layout: 'content', title: '页面标题', body: '这里是正文内容，可以包含多行文字说明。支持自由编辑和格式化。' },
+    twoCol: { layout: 'twoCol', title: '对比分析', leftTitle: '左侧标题', leftBody: '左侧内容要点说明', rightTitle: '右侧标题', rightBody: '右侧内容要点说明' },
+    bullets: { layout: 'bullets', title: '要点概述', items: ['第一个要点内容', '第二个要点内容', '第三个要点内容', '第四个要点内容'] },
+    imageContent: { layout: 'imageContent', title: '图文排版', body: '这里是右侧的正文内容区域，可以放置详细说明文字。', note: '图片区域可替换为实际素材' },
+    closing: { layout: 'closing', title: '谢谢', subtitle: '感谢您的关注', contact: '联系方式或下一步说明' },
+  };
+  return { theme: { ...t }, ...(layouts[layout] || layouts.content) };
+}
+
+// ==================== INIT ====================
+function init() {
+  slides = [defaultSlide('title'), defaultSlide('bullets'), defaultSlide('content'), defaultSlide('closing')];
+  currentSlide = 0;
+  renderThemeGrid();
+  renderSlideList();
+  renderCanvas();
+  renderEditPanel();
+  updateStatus();
+}
+
+// ==================== THEME ====================
+function renderThemeGrid() {
+  const grid = document.getElementById('themeGrid');
+  grid.innerHTML = THEMES.map((t, i) => `
+    <div class="theme-card ${i === currentTheme ? 'active' : ''}" onclick="selectTheme(${i})" style="background:${t.bg}">
+      <div class="name" style="color:${t.primary}">${t.name}</div>
+      <div class="colors">
+        <div class="c" style="background:${t.primary}"></div>
+        <div class="c" style="background:${t.accent}"></div>
+        <div class="c" style="background:${t.bg}; border:1px solid #ccc"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectTheme(i) {
+  currentTheme = i;
+  renderThemeGrid();
+  document.getElementById('statusTheme').textContent = '主题: ' + THEMES[i].name;
+}
+
+function applyThemeToAll() {
+  const t = THEMES[currentTheme];
+  slides.forEach(s => s.theme = { ...t });
+  renderCanvas();
+  showToast('主题已应用到全部页面');
+}
+
+function updateCustomColor(type, val) {
+  const t = THEMES[currentTheme];
+  if (type === 'primary') { t.primary = val; t.headingColor = val; }
+  if (type === 'accent') t.accent = val;
+  if (type === 'bg') t.bg = val;
+  slides[currentSlide].theme = { ...t };
+  renderCanvas();
+}
+
+// ==================== SLIDES ====================
+function renderSlideList() {
+  const list = document.getElementById('slideList');
+  list.innerHTML = '<h3>页面列表</h3>' + slides.map((s, i) => `
+    <div class="slide-thumb ${i === currentSlide ? 'active' : ''}" onclick="selectSlide(${i})">
+      <div class="num">${i + 1}</div>
+      <div class="preview" id="thumb${i}"></div>
+    </div>
+  `).join('') + '<button class="btn-add-slide" onclick="addSlide()">+ 新建页面</button>';
+  // Render mini thumbs
+  setTimeout(() => {
+    slides.forEach((s, i) => {
+      const el = document.getElementById('thumb' + i);
+      if (el) { el.innerHTML = renderSlideHTML(s, true); }
+    });
+  }, 10);
+}
+
+function selectSlide(i) { currentSlide = i; renderSlideList(); renderCanvas(); renderEditPanel(); updateStatus(); }
+
+function addSlide() {
+  const layouts = ['content', 'bullets', 'twoCol', 'section', 'imageContent'];
+  const layout = layouts[slides.length % layouts.length];
+  slides.splice(currentSlide + 1, 0, defaultSlide(layout));
+  currentSlide++;
+  renderSlideList(); renderCanvas(); renderEditPanel(); updateStatus();
+}
+
+function duplicateSlide() {
+  const copy = JSON.parse(JSON.stringify(slides[currentSlide]));
+  slides.splice(currentSlide + 1, 0, copy);
+  currentSlide++;
+  renderSlideList(); renderCanvas(); renderEditPanel(); updateStatus();
+}
+
+function deleteSlide() {
+  if (slides.length <= 1) { showToast('至少保留一个页面'); return; }
+  slides.splice(currentSlide, 1);
+  if (currentSlide >= slides.length) currentSlide = slides.length - 1;
+  renderSlideList(); renderCanvas(); renderEditPanel(); updateStatus();
+}
+
+function changeLayout(layout) {
+  const theme = slides[currentSlide].theme;
+  slides[currentSlide] = { ...defaultSlide(layout), theme };
+  renderSlideList(); renderCanvas(); renderEditPanel();
+}
+
+// ==================== RENDER SLIDE ====================
+function renderSlideHTML(s, mini) {
+  const t = s.theme || THEMES[currentTheme];
+  const scale = mini ? 'transform:scale(0.2);width:500%;height:500%;' : '';
+  const fs = mini ? 'font-size:10px;' : '';
+  let inner = '';
+
+  switch (s.layout) {
+    case 'title':
+      inner = `
+        <div style="position:absolute;inset:0;background:linear-gradient(135deg,${t.primary} 0%,${t.accent} 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div style="width:80%;height:3px;background:rgba(255,255,255,0.3);margin-bottom:32px;"></div>
+          <div style="font-size:${mini?12:44}px;font-weight:800;color:#fff;text-align:center;letter-spacing:2px;">${s.title}</div>
+          <div style="font-size:${mini?7:20}px;color:rgba(255,255,255,0.8);margin-top:16px;text-align:center;">${s.subtitle}</div>
+          <div style="width:60%;height:2px;background:rgba(255,255,255,0.2);margin-top:32px;"></div>
+          <div style="font-size:${mini?5:13}px;color:rgba(255,255,255,0.6);margin-top:20px;">${s.footer || ''}</div>
+        </div>`;
+      break;
+    case 'section':
+      inner = `
+        <div style="position:absolute;inset:0;background:linear-gradient(135deg,${t.primary} 0%,${adjustColor(t.primary,40)} 100%);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-left:10%;">
+          <div style="width:60px;height:4px;background:${t.accent};margin-bottom:20px;"></div>
+          <div style="font-size:${mini?14:40}px;font-weight:800;color:#fff;">${s.title}</div>
+          <div style="font-size:${mini?7:18}px;color:rgba(255,255,255,0.7);margin-top:12px;">${s.subtitle || ''}</div>
+        </div>`;
+      break;
+    case 'content':
+      inner = `
+        <div style="position:absolute;inset:0;background:${t.bg};">
+          <div style="position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,${t.primary},${t.accent});"></div>
+          <div style="padding:48px 60px 40px;">
+            <div style="font-size:${mini?12:32}px;font-weight:700;color:${t.headingColor};border-bottom:3px solid ${t.accent};padding-bottom:12px;display:inline-block;">${s.title}</div>
+            <div style="font-size:${mini?6:18}px;color:${t.bodyColor};margin-top:28px;line-height:1.8;white-space:pre-wrap;">${s.body}</div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:${t.primary};display:flex;align-items:center;padding:0 24px;">
+            <span style="font-size:${mini?4:11}px;color:rgba(255,255,255,0.6);">帆软软件 | 白酒行业数字化方案</span>
+          </div>
+        </div>`;
+      break;
+    case 'twoCol':
+      inner = `
+        <div style="position:absolute;inset:0;background:${t.bg};">
+          <div style="position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,${t.primary},${t.accent});"></div>
+          <div style="padding:40px 40px 20px;">
+            <div style="font-size:${mini?12:28}px;font-weight:700;color:${t.headingColor};text-align:center;margin-bottom:24px;">${s.title}</div>
+            <div style="display:flex;gap:24px;">
+              <div style="flex:1;background:${t.primary}08;border-radius:12px;padding:24px;border-left:4px solid ${t.accent};">
+                <div style="font-size:${mini?8:18}px;font-weight:700;color:${t.primary};margin-bottom:12px;">${s.leftTitle}</div>
+                <div style="font-size:${mini?6:14}px;color:${t.bodyColor};line-height:1.7;">${s.leftBody}</div>
+              </div>
+              <div style="flex:1;background:${t.primary}08;border-radius:12px;padding:24px;border-left:4px solid ${t.accent};">
+                <div style="font-size:${mini?8:18}px;font-weight:700;color:${t.primary};margin-bottom:12px;">${s.rightTitle}</div>
+                <div style="font-size:${mini?6:14}px;color:${t.bodyColor};line-height:1.7;">${s.rightBody}</div>
+              </div>
+            </div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:${t.primary};display:flex;align-items:center;padding:0 24px;">
+            <span style="font-size:${mini?4:11}px;color:rgba(255,255,255,0.6);">帆软软件 | 白酒行业数字化方案</span>
+          </div>
+        </div>`;
+      break;
+    case 'bullets':
+      inner = `
+        <div style="position:absolute;inset:0;background:${t.bg};">
+          <div style="position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,${t.primary},${t.accent});"></div>
+          <div style="padding:40px 50px 20px;">
+            <div style="font-size:${mini?12:30}px;font-weight:700;color:${t.headingColor};border-bottom:3px solid ${t.accent};padding-bottom:10px;display:inline-block;">${s.title}</div>
+            <div style="margin-top:24px;">
+              ${(s.items||[]).map((item,i) => `
+                <div style="display:flex;align-items:flex-start;margin-bottom:16px;">
+                  <div style="width:${mini?10:28}px;height:${mini?10:28}px;border-radius:50%;background:${t.accent};color:#fff;display:flex;align-items:center;justify-content:center;font-size:${mini?5:13}px;font-weight:700;flex-shrink:0;margin-right:16px;margin-top:2px;">${i+1}</div>
+                  <div style="font-size:${mini?6:17}px;color:${t.bodyColor};line-height:1.6;padding-top:4px;">${item}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:${t.primary};display:flex;align-items:center;padding:0 24px;">
+            <span style="font-size:${mini?4:11}px;color:rgba(255,255,255,0.6);">帆软软件 | 白酒行业数字化方案</span>
+          </div>
+        </div>`;
+      break;
+    case 'imageContent':
+      inner = `
+        <div style="position:absolute;inset:0;background:${t.bg};">
+          <div style="position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,${t.primary},${t.accent});"></div>
+          <div style="padding:40px;">
+            <div style="font-size:${mini?12:28}px;font-weight:700;color:${t.headingColor};margin-bottom:24px;">${s.title}</div>
+            <div style="display:flex;gap:28px;">
+              <div style="flex:1;background:linear-gradient(135deg,${t.primary}15,${t.accent}25);border-radius:12px;display:flex;align-items:center;justify-content:center;min-height:${mini?80:220}px;border:2px dashed ${t.accent}40;">
+                <span style="font-size:${mini?5:14}px;color:${t.accent};">${s.note || '图片/图表区域'}</span>
+              </div>
+              <div style="flex:1;">
+                <div style="font-size:${mini?6:16}px;color:${t.bodyColor};line-height:1.8;">${s.body}</div>
+              </div>
+            </div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:${t.primary};display:flex;align-items:center;padding:0 24px;">
+            <span style="font-size:${mini?4:11}px;color:rgba(255,255,255,0.6);">帆软软件 | 白酒行业数字化方案</span>
+          </div>
+        </div>`;
+      break;
+    case 'closing':
+      inner = `
+        <div style="position:absolute;inset:0;background:linear-gradient(135deg,${t.primary} 0%,${t.accent} 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div style="font-size:${mini?18:56}px;font-weight:800;color:#fff;letter-spacing:4px;">${s.title}</div>
+          <div style="width:80px;height:3px;background:rgba(255,255,255,0.4);margin:20px 0;"></div>
+          <div style="font-size:${mini?7:20}px;color:rgba(255,255,255,0.8);">${s.subtitle || ''}</div>
+          <div style="font-size:${mini?5:14}px;color:rgba(255,255,255,0.6);margin-top:16px;">${s.contact || ''}</div>
+        </div>`;
+      break;
+  }
+  return `<div style="position:relative;width:100%;height:100%;${fs}">${inner}</div>`;
+}
+
+function renderCanvas() {
+  const canvas = document.getElementById('slideCanvas');
+  canvas.innerHTML = renderSlideHTML(slides[currentSlide], false);
+}
+
+// ==================== EDIT PANEL ====================
+function renderEditPanel() {
+  const s = slides[currentSlide];
+  const panel = document.getElementById('editPanel');
+  document.getElementById('layoutSelect').value = s.layout;
+  document.getElementById('colorPrimary').value = s.theme.primary;
+  document.getElementById('colorAccent').value = s.theme.accent;
+  document.getElementById('colorBg').value = s.theme.bg;
+
+  let html = '';
+  const field = (key, label, type) => {
+    const val = s[key] || '';
+    if (type === 'textarea') {
+      return `<div class="prop-group"><label>${label}</label><textarea onchange="updateField('${key}', this.value)" oninput="updateField('${key}', this.value)">${val}</textarea></div>`;
+    }
+    return `<div class="prop-group"><label>${label}</label><input type="text" value="${val}" onchange="updateField('${key}', this.value)" oninput="updateField('${key}', this.value)" /></div>`;
+  };
+
+  switch (s.layout) {
+    case 'title':
+      html = field('title','标题') + field('subtitle','副标题') + field('footer','页脚信息');
+      break;
+    case 'section':
+      html = field('title','章节标题') + field('subtitle','描述');
+      break;
+    case 'content':
+      html = field('title','标题') + field('body','正文','textarea');
+      break;
+    case 'twoCol':
+      html = field('title','大标题') + field('leftTitle','左栏标题') + field('leftBody','左栏内容','textarea') + field('rightTitle','右栏标题') + field('rightBody','右栏内容','textarea');
+      break;
+    case 'bullets':
+      html = field('title','标题');
+      (s.items || []).forEach((item, i) => {
+        html += `<div class="prop-group"><label>要点 ${i+1}</label><div style="display:flex;gap:6px;"><input type="text" value="${item}" oninput="updateItem(${i}, this.value)" /><button onclick="removeItem(${i})" style="background:var(--danger);color:#fff;border:none;border-radius:4px;padding:0 8px;cursor:pointer;">X</button></div></div>`;
+      });
+      html += `<button onclick="addItem()" style="width:100%;padding:8px;background:var(--bg);border:1px dashed var(--border);border-radius:6px;color:var(--muted);cursor:pointer;">+ 添加要点</button>`;
+      break;
+    case 'imageContent':
+      html = field('title','标题') + field('body','正文','textarea') + field('note','图片说明');
+      break;
+    case 'closing':
+      html = field('title','标题') + field('subtitle','副标题') + field('contact','联系方式');
+      break;
+  }
+  panel.innerHTML = html;
+}
+
+function updateField(key, val) { slides[currentSlide][key] = val; renderCanvas(); renderSlideList(); }
+function updateItem(i, val) { slides[currentSlide].items[i] = val; renderCanvas(); }
+function removeItem(i) { slides[currentSlide].items.splice(i, 1); renderCanvas(); renderEditPanel(); }
+function addItem() { slides[currentSlide].items = slides[currentSlide].items || []; slides[currentSlide].items.push('新要点内容'); renderCanvas(); renderEditPanel(); }
+
+// ==================== EXPORT ====================
+function exportPPTX() {
+  const pptx = new PptxGenJS();
+  pptx.layout = 'LAYOUT_16x9';
+  pptx.author = 'PPT Editor';
+  pptx.title = slides[0]?.title || 'Presentation';
+
+  slides.forEach(s => {
+    const slide = pptx.addSlide();
+    const t = s.theme;
+
+    switch (s.layout) {
+      case 'title':
+        slide.background = { fill: t.primary.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: '100%', h: '100%',
+          fill: { type: 'solid', color: t.primary.replace('#','') } });
+        slide.addText(s.title, { x: 0.5, y: 1.5, w: 9, h: 1.2, fontSize: 40, bold: true, color: 'FFFFFF', align: 'center' });
+        slide.addText(s.subtitle, { x: 0.5, y: 2.8, w: 9, h: 0.6, fontSize: 18, color: 'D6E1EE', align: 'center' });
+        if (s.footer) slide.addText(s.footer, { x: 0.5, y: 4.2, w: 9, h: 0.4, fontSize: 12, color: 'BFCDD9', align: 'center' });
+        break;
+
+      case 'section':
+        slide.background = { fill: t.primary.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 1, y: 2.0, w: 1.5, h: 0.08, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.title, { x: 1, y: 2.2, w: 8, h: 1, fontSize: 36, bold: true, color: 'FFFFFF' });
+        if (s.subtitle) slide.addText(s.subtitle, { x: 1, y: 3.3, w: 8, h: 0.5, fontSize: 16, color: 'D6E1EE' });
+        break;
+
+      case 'content':
+        slide.background = { fill: t.bg.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: '100%', h: 0.12, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.title, { x: 0.5, y: 0.6, w: 9, h: 0.7, fontSize: 28, bold: true, color: t.headingColor.replace('#','') });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0.5, y: 1.35, w: 1.5, h: 0.06, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.body || '', { x: 0.5, y: 1.7, w: 9, h: 2.8, fontSize: 16, color: t.bodyColor.replace('#',''), valign: 'top' });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 4.95, w: '100%', h: 0.55, fill: { color: t.primary.replace('#','') } });
+        slide.addText('帆软软件 | 白酒行业数字化方案', { x: 0.3, y: 5.0, w: 5, h: 0.4, fontSize: 10, color: 'FFFFFF' });
+        break;
+
+      case 'twoCol':
+        slide.background = { fill: t.bg.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: '100%', h: 0.12, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.title, { x: 0.5, y: 0.4, w: 9, h: 0.6, fontSize: 26, bold: true, color: t.headingColor.replace('#',''), align: 'center' });
+        slide.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 0.5, y: 1.3, w: 4.2, h: 3.0, rectRadius: 0.15, fill: { color: t.bg.replace('#','') }, line: { color: t.accent.replace('#',''), width: 1 } });
+        slide.addText(s.leftTitle, { x: 0.8, y: 1.5, w: 3.6, h: 0.4, fontSize: 16, bold: true, color: t.primary.replace('#','') });
+        slide.addText(s.leftBody, { x: 0.8, y: 2.0, w: 3.6, h: 2.0, fontSize: 13, color: t.bodyColor.replace('#',''), valign: 'top' });
+        slide.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 5.3, y: 1.3, w: 4.2, h: 3.0, rectRadius: 0.15, fill: { color: t.bg.replace('#','') }, line: { color: t.accent.replace('#',''), width: 1 } });
+        slide.addText(s.rightTitle, { x: 5.6, y: 1.5, w: 3.6, h: 0.4, fontSize: 16, bold: true, color: t.primary.replace('#','') });
+        slide.addText(s.rightBody, { x: 5.6, y: 2.0, w: 3.6, h: 2.0, fontSize: 13, color: t.bodyColor.replace('#',''), valign: 'top' });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 4.95, w: '100%', h: 0.55, fill: { color: t.primary.replace('#','') } });
+        slide.addText('帆软软件 | 白酒行业数字化方案', { x: 0.3, y: 5.0, w: 5, h: 0.4, fontSize: 10, color: 'FFFFFF' });
+        break;
+
+      case 'bullets':
+        slide.background = { fill: t.bg.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: '100%', h: 0.12, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.title, { x: 0.5, y: 0.5, w: 9, h: 0.6, fontSize: 28, bold: true, color: t.headingColor.replace('#','') });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0.5, y: 1.2, w: 1.5, h: 0.06, fill: { color: t.accent.replace('#','') } });
+        const rows = (s.items || []).map((item, i) => {
+          slide.addShape(pptx.shapes.OVAL, { x: 0.7, y: 1.5 + i * 0.7, w: 0.35, h: 0.35, fill: { color: t.accent.replace('#','') } });
+          slide.addText(String(i+1), { x: 0.7, y: 1.5 + i * 0.7, w: 0.35, h: 0.35, fontSize: 12, bold: true, color: 'FFFFFF', align: 'center', valign: 'middle' });
+          slide.addText(item, { x: 1.25, y: 1.5 + i * 0.7, w: 8, h: 0.4, fontSize: 15, color: t.bodyColor.replace('#','') });
+        });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 4.95, w: '100%', h: 0.55, fill: { color: t.primary.replace('#','') } });
+        slide.addText('帆软软件 | 白酒行业数字化方案', { x: 0.3, y: 5.0, w: 5, h: 0.4, fontSize: 10, color: 'FFFFFF' });
+        break;
+
+      case 'imageContent':
+        slide.background = { fill: t.bg.replace('#','') };
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 0, w: '100%', h: 0.12, fill: { color: t.accent.replace('#','') } });
+        slide.addText(s.title, { x: 0.5, y: 0.5, w: 9, h: 0.6, fontSize: 28, bold: true, color: t.headingColor.replace('#','') });
+        slide.addShape(pptx.shapes.ROUNDED_RECTANGLE, { x: 0.5, y: 1.4, w: 4.0, h: 3.0, rectRadius: 0.15, fill: { color: t.bg.replace('#','') }, line: { color: t.accent.replace('#',''), width: 1 } });
+        slide.addText(s.note || '图片/图表区域', { x: 0.5, y: 2.5, w: 4.0, h: 0.5, fontSize: 12, color: t.accent.replace('#',''), align: 'center' });
+        slide.addText(s.body || '', { x: 5.0, y: 1.4, w: 4.5, h: 3.0, fontSize: 14, color: t.bodyColor.replace('#',''), valign: 'top' });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 0, y: 4.95, w: '100%', h: 0.55, fill: { color: t.primary.replace('#','') } });
+        slide.addText('帆软软件 | 白酒行业数字化方案', { x: 0.3, y: 5.0, w: 5, h: 0.4, fontSize: 10, color: 'FFFFFF' });
+        break;
+
+      case 'closing':
+        slide.background = { fill: t.primary.replace('#','') };
+        slide.addText(s.title, { x: 0, y: 1.5, w: 10, h: 1.2, fontSize: 48, bold: true, color: 'FFFFFF', align: 'center' });
+        slide.addShape(pptx.shapes.RECTANGLE, { x: 4.3, y: 2.8, w: 1.4, h: 0.06, fill: { color: 'FFFFFF' } });
+        slide.addText(s.subtitle || '', { x: 0, y: 3.0, w: 10, h: 0.5, fontSize: 18, color: 'D6E1EE', align: 'center' });
+        if (s.contact) slide.addText(s.contact, { x: 0, y: 3.8, w: 10, h: 0.4, fontSize: 13, color: 'BFCDD9', align: 'center' });
+        break;
+    }
+  });
+
+  pptx.writeFile({ fileName: slides[0]?.title || 'presentation' })
+    .then(() => showToast('PPTX 导出成功！'))
+    .catch(e => showToast('导出失败: ' + e.message));
+}
+
+// ==================== FULLSCREEN ====================
+function previewFullscreen() {
+  const win = window.open('', '_blank');
+  win.document.write('<html><head><title>幻灯片预览</title><style>body{margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh;overflow:auto;}</style></head><body>' +
+    slides.map((s, i) => `<div style="width:960px;height:540px;margin:20px;position:relative;border-radius:8px;overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,0.5);">${renderSlideHTML(s, false)}</div>`).join('') +
+    '</body></html>');
+}
+
+// ==================== UTILS ====================
+function updateStatus() { document.getElementById('statusSlide').textContent = `页面 ${currentSlide + 1} / ${slides.length}`; }
+function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2500); }
+function adjustColor(hex, amount) {
+  hex = hex.replace('#','');
+  let r = Math.min(255, parseInt(hex.substr(0,2),16) + amount);
+  let g = Math.min(255, parseInt(hex.substr(2,2),16) + amount);
+  let b = Math.min(255, parseInt(hex.substr(4,2),16) + amount);
+  return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('');
+}
+
+init();
+</script>
+</body>
+</html>
